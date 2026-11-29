@@ -1,0 +1,56 @@
+# init.recovery.ums9230_1h10.rc — TWRP recovery init for Unisoc UMS9230 (T616) i15Pro
+#
+# ro.hardware = ums9230_1h10（来自 bootloader 的 androidboot.hardware），
+# 所以 TWRP/init 会加载这个文件；common 部分来自原厂 vendor_boot ramdisk。
+import /init.recovery.common.rc
+
+on early-init
+    # 显示相关模块：sprd-drm.ko 是模块，不加载就只能看到 U-Boot 留下的 logo 帧。
+    # 依赖顺序来自 modinfo：apsys-dvfs, trusty, trusty-ipc, lcdbias_ocp2131, unisoc-iommu, sprd-gsp
+    insmod /lib/modules/trusty.ko
+    insmod /lib/modules/trusty-ipc.ko
+    insmod /lib/modules/trusty-irq.ko
+    insmod /lib/modules/trusty-log.ko
+    insmod /lib/modules/trusty-virtio.ko
+    insmod /lib/modules/trusty-pm.ko
+    insmod /lib/modules/apsys-dvfs.ko
+    insmod /lib/modules/clk-sprd.ko
+    insmod /lib/modules/ums9230-clk.ko
+    insmod /lib/modules/unisoc-iommu.ko
+    insmod /lib/modules/sprd-gsp.ko
+    insmod /lib/modules/lcdbias_ocp2131.ko
+    insmod /lib/modules/sprd-drm.ko
+
+    # DRM 节点权限（minui 用 /dev/dri/card0）
+    chmod 0660 /dev/dri/card0
+    chown system graphics /dev/dri/card0
+
+    # 输入设备（触摸/按键），驱动内置在内核
+    chmod 0660 /dev/input/event0
+    chmod 0660 /dev/input/event1
+    chmod 0660 /dev/input/event2
+    chmod 0660 /dev/input/event3
+    chown system input /dev/input/event0
+    chown system input /dev/input/event1
+    chown system input /dev/input/event2
+    chown system input /dev/input/event3
+
+    # 背光（路径待设备信息确认；下面几个是展锐常见节点，存在就设权限）
+    chmod 0660 /sys/class/backlight/sprd_backlight/brightness
+    chown system system /sys/class/backlight/sprd_backlight/brightness
+
+on init
+    export PATH /sbin:/system/bin:/vendor/bin
+    export LD_LIBRARY_PATH /system/lib64:/vendor/lib64
+    setprop ro.hardware ums9230_1h10
+    setprop ro.board.platform ums9230
+    setprop ro.sf.lcd_density 320
+    setprop ro.twrp.boot 1
+    setprop twrp.screen.width 720
+    setprop twrp.screen.height 1600
+
+on fs
+    mkdir /metadata 0770 system system
+
+on post-fs-data
+    mkdir /data 0770 system system

@@ -1,0 +1,62 @@
+#!/bin/bash
+# One-shot build driver for TWRP (run on Linux, inside "recovery on twrp").
+#   ./scripts/build_twrp.sh [TWRP_SOURCE_DIR]
+#
+# 需要：TWRP 12.1 源码（minimal manifest）+ 本目录的 device tree。
+# 原厂 boot_a.img / vendor_boot_a.img 可选：存在时会重新提取 kernel/dtb/ramdisk；
+# 不存在时用 device/ums9230_i15pro/prebuilt/ 里已提交的文件（CI 就是这样跑）。
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+TWRP_DIR="${1:-${TWRP_DIR:-$HOME/twrp-12.1}}"
+DEVICE=ums9230_i15pro
+DEVPATH="$HERE/device/$DEVICE"
+JOBS="${JOBS:-$(nproc)}"
+
+echo "==> project : $HERE"
+echo "==> TWRP    : $TWRP_DIR"
+
+if [ -f "$HERE/boot_a.img" ] && [ -f "$HERE/vendor_boot_a.img" ]; then
+    echo "==> extracting stock kernel/dtb/ramdisk from images"
+    python3 "$HERE/scripts/extract_stock.py" "$HERE/boot_a.img" "$HERE/vendor_boot_a.img"
+else
+    echo "==> no stock images; using prebuilt kernel/dtb/ramdisk"
+    [ -f "$DEVPATH/prebuilt/kernel" ] || { echo "missing prebuilt/kernel"; exit 1; }
+    [ -f "$DEVPATH/prebuilt/dtb.img" ] || { echo "missing prebuilt/dtb.img"; exit 1; }
+    [ -f "$DEVPATH/prebuilt/vendor_ramdisk.lz4" ] || { echo "missing prebuilt/vendor_ramdisk.lz4"; exit 1; }
+fi
+
+# 设备树
+mkdir -p "$TWRP_DIR/device/unisoc"
+rsync -a "$DEVPATH/" "$TWRP_DIR/device/unisoc/$DEVICE/"
+
+# DRM legacy 补丁
+bash "$HERE/scripts/apply_drm_patch.sh" "$TWRP_DIR"
+
+# 编译
+cd "$TWRP_DIR"
+set +u
+source build/envsetup.sh
+lunch "twrp_${DEVICE}-eng"
+set -u
+make -j"$JOBS" recoveryimage
+
+# 合成 vendor_boot（template 模式，不依赖原厂 vendor_boot 大镜像）
+IMG="$TWRP_DIR/out/target/product/$DEVICE/recovery.img"
+OUT="$HERE/work/vendor_boot_twrp.img"
+python3 "$HERE/scripts/pack_twrp_vendor_boot.py" \
+  --recovery-img "$IMG" \
+  --template "$DEVPATH/prebuilt/vendor_boot_template.json" \
+  --dtb "$DEVPATH/prebuilt/dtb.img" \
+  --stock-ramdisk "$DEVPATH/prebuilt/vendor_ramdisk.lz4" \
+  --out "$OUT"
+
+python3 "$HERE/scripts/verify_vendor_boot.py" \
+  --template "$DEVPATH/prebuilt/vendor_boot_template.json" \
+  --dtb "$DEVPATH/prebuilt/dtb.img" \
+  --candidate "$OUT"
+
+echo
+echo "==> done: $OUT"
+echo "    fastboot flash vendor_boot_a \"$OUT\""
+echo "    fastboot reboot recovery"

@@ -1,0 +1,8 @@
+﻿# 大镜像不进 git（CI 用 prebuilt/kernel + prebuilt/vendor_ramdisk.lz4 + template 即可）
+*.img
+!device/ums9230_i15pro/prebuilt/dtb.img
+*.bin
+work/
+refs/*.zip
+refs/realme_RE87BAL1.zip
+__pycache__/
