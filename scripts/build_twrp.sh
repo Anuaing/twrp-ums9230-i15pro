@@ -33,7 +33,7 @@ rsync -a "$DEVPATH/" "$TWRP_DIR/device/unisoc/$DEVICE/"
 # DRM legacy 补丁
 bash "$HERE/scripts/apply_drm_patch.sh" "$TWRP_DIR"
 
-# 编译
+# 编译（BOARD_USES_RECOVERY_AS_BOOT := false，产出 recovery.img）
 cd "$TWRP_DIR"
 set +u
 source build/envsetup.sh
@@ -42,23 +42,28 @@ set -u
 make -j"$JOBS" recoveryimage
 
 # 合成 vendor_boot（template 模式，不依赖原厂 vendor_boot 大镜像）
-#
-# 注意：BOARD_USES_RECOVERY_AS_BOOT := true 时，TWRP 产出的是 boot.img（recovery 作为 boot），
-# 不会生成 recovery.img。两个都找一下，取存在的那个。
 OUTDIR="$TWRP_DIR/out/target/product/$DEVICE"
 IMG="$OUTDIR/recovery.img"
 if [ ! -f "$IMG" ]; then
     IMG="$OUTDIR/boot.img"
 fi
-if [ ! -f "$IMG" ]; then
-    echo "!! 没有找到 recovery.img 或 boot.img，产物目录内容："
+OUT="$HERE/work/vendor_boot_twrp.img"
+PACK_ARGS=()
+if [ -f "$IMG" ]; then
+    echo "==> using $IMG"
+    PACK_ARGS+=(--recovery-img "$IMG")
+elif [ -d "$OUTDIR/recovery/root" ]; then
+    echo "==> no boot.img/recovery.img; packing recovery/root directly"
+    python3 "$HERE/tools/cpio_pack.py" "$OUTDIR/recovery/root" "$HERE/work/twrp_root.cpio"
+    PACK_ARGS+=(--twrp-ramdisk "$HERE/work/twrp_root.cpio")
+else
+    echo "!! 既没有 boot.img/recovery.img，也没有 recovery/root，产物目录："
     ls -l "$OUTDIR" 2>/dev/null | head -40
     exit 1
 fi
-echo "==> using $IMG"
-OUT="$HERE/work/vendor_boot_twrp.img"
+
 python3 "$HERE/scripts/pack_twrp_vendor_boot.py" \
-  --recovery-img "$IMG" \
+  "${PACK_ARGS[@]}" \
   --template "$DEVPATH/prebuilt/vendor_boot_template.json" \
   --dtb "$DEVPATH/prebuilt/dtb.img" \
   --stock-ramdisk "$DEVPATH/prebuilt/vendor_ramdisk.lz4" \

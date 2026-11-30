@@ -129,7 +129,8 @@ def extract_ramdisk_from_image(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--recovery-img", required=True)
+    ap.add_argument("--recovery-img", help="boot.img / recovery.img 产物")
+    ap.add_argument("--twrp-ramdisk", help="或直接给 TWRP ramdisk（.cpio/.gz/.lz4）")
     ap.add_argument("--stock-vendor-boot")
     ap.add_argument("--template")
     ap.add_argument("--dtb")
@@ -137,7 +138,12 @@ def main():
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    twrp_cpio = extract_ramdisk_from_image(args.recovery_img)
+    if args.recovery_img:
+        twrp_cpio = extract_ramdisk_from_image(args.recovery_img)
+    elif args.twrp_ramdisk:
+        twrp_cpio = read_any_ramdisk(args.twrp_ramdisk)
+    else:
+        ap.error("need --recovery-img or --twrp-ramdisk")
     twrp_ents, order = read_cpio(twrp_cpio)
     stock_ents, _ = read_cpio(read_any_ramdisk(args.stock_ramdisk))
 

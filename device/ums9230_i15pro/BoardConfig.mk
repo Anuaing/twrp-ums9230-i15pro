@@ -23,8 +23,10 @@ AB_OTA_PARTITIONS += \
     vendor \
     vendor_dlkm
 
-# recovery 以 boot 形式构建；最终把 ramdisk 打进 vendor_boot
-BOARD_USES_RECOVERY_AS_BOOT := true
+# 构建经典 recovery.img（kernel + TWRP ramdisk），之后只取它的 ramdisk 打进 vendor_boot。
+# 不用 RECOVERY_AS_BOOT=true：那种模式下 recoveryimage 目标为空，产物是 boot.img，
+# 对“只取 ramdisk”没有好处，反而多一层不确定性。
+BOARD_USES_RECOVERY_AS_BOOT := false
 
 # ---- Arch ----
 TARGET_ARCH := arm64
