@@ -42,7 +42,20 @@ set -u
 make -j"$JOBS" recoveryimage
 
 # 合成 vendor_boot（template 模式，不依赖原厂 vendor_boot 大镜像）
-IMG="$TWRP_DIR/out/target/product/$DEVICE/recovery.img"
+#
+# 注意：BOARD_USES_RECOVERY_AS_BOOT := true 时，TWRP 产出的是 boot.img（recovery 作为 boot），
+# 不会生成 recovery.img。两个都找一下，取存在的那个。
+OUTDIR="$TWRP_DIR/out/target/product/$DEVICE"
+IMG="$OUTDIR/recovery.img"
+if [ ! -f "$IMG" ]; then
+    IMG="$OUTDIR/boot.img"
+fi
+if [ ! -f "$IMG" ]; then
+    echo "!! 没有找到 recovery.img 或 boot.img，产物目录内容："
+    ls -l "$OUTDIR" 2>/dev/null | head -40
+    exit 1
+fi
+echo "==> using $IMG"
 OUT="$HERE/work/vendor_boot_twrp.img"
 python3 "$HERE/scripts/pack_twrp_vendor_boot.py" \
   --recovery-img "$IMG" \
