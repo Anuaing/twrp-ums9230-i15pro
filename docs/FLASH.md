@@ -1,41 +1,57 @@
 # 刷机与验证
 
-## 0.（可选）先验证 vendor_boot 打包工具本身
+## 0. 先验证 vendor_boot 打包格式（不要切槽！）
 
-`work/vendor_boot_test_repack.img` 是把**原厂 vendor ramdisk 原样**重新打包出来的（LZ4 改成 stored blocks，
-header/dtb/cmdline 都取自原厂）。把它刷到**非活动槽**，如果系统/原厂 recovery 表现和原来一样，
-就说明我们的 vendor_boot 打包链路是正确的 —— 之后再换 TWRP ramdisk 时，出问题就可以排除打包因素。
+**重要：这台机 b 槽是空的**（`system_b:0x0`，`boot_b` 也没验证过），
+`fastboot --set-active=b` 会直接掉进 FDL 下载模式。**所有测试都在 a 槽做**，不要切槽。
 
-```bash
-fastboot flash vendor_boot_b work/vendor_boot_test_repack.img
-fastboot --set-active=b && fastboot reboot
-# 确认能正常开机/进 recovery 后切回：
-fastboot --set-active=a && fastboot reboot
+artifact 里有两个镜像：
+
+| 文件 | 用途 |
+|---|---|
+| `vendor_boot_stock_repack.img` | 原厂 vendor ramdisk 原样重打包（同样 header/dtb/LZ4 压缩/padding 到 100MB）。用来验证“我们打的 vendor_boot 格式能被 bootloader 接受”，与 TWRP 无关 |
+| `vendor_boot_twrp.img` | TWRP 版 |
+
+建议顺序：
+
+1. 先刷 `vendor_boot_stock_repack.img` 到 `vendor_boot_a`，重启正常开机。
+   - 能正常进系统 → 打包格式没问题（也说明 bootloader 没强制 AVB 校验）；
+   - 起不来/FDL → 是 AVB 或镜像格式问题，先别刷 TWRP 版，把现象发我。
+2. 再刷 `vendor_boot_twrp.img` 到 `vendor_boot_a`，重启进 recovery 看 UI。
+
+```powershell
+cd E:\platform-tools
+.\fastboot getvar current-slot          # 必须是 a
+.\fastboot flash vendor_boot_a vendor_boot_stock_repack.img
+.\fastboot reboot
+# 正常开机后，再：
+.\fastboot flash vendor_boot_a vendor_boot_twrp.img
+.\fastboot reboot recovery
 ```
 
-（该镜像 52MB，header 里的 ramdisk 是未压缩的 LZ4 stored 块；如果这一步就起不来，先别刷 TWRP 版，把现象发我。）
+任何一步失败，立刻回滚：
+
+```powershell
+.\fastboot flash vendor_boot_a vendor_boot_a.img
+.\fastboot reboot
+```
+
+（原厂 `vendor_boot_a.img` 一直在项目根目录，别删。）
 
 ## 前置
 
 - Bootloader 已解锁（这台在跑 GSI + FolkPatch，已解锁）。
-- 原厂 `vendor_boot_a.img` 已在项目根目录；**刷之前先把另一个槽的 vendor_boot 也备份**：
+- 原厂 `vendor_boot_a.img` 已在项目根目录，**刷任何东西之前先确认它还在**（回滚就靠它）。
+- 需要时可以在 Android 里再备份一份当前分区：
   ```bash
-  adb shell su -c "dd if=/dev/block/by-name/vendor_boot_b of=/sdcard/vendor_boot_b.img"
-  adb pull /sdcard/vendor_boot_b.img .
+  adb shell su -c "dd if=/dev/block/by-name/vendor_boot_a of=/sdcard/vendor_boot_a.img"
+  adb pull /sdcard/vendor_boot_a.img .
   ```
-  （A/B 机型，`/dev/block/by-name/vendor_boot_<slot>`；确认路径可用 `ls -l /dev/block/by-name | grep vendor_boot`）
 
-## 第一次测试：刷非活动槽
+## 测试都在 a 槽
 
-```bash
-fastboot getvar current-slot          # 例如 a
-# 我们做出来的镜像默认按 a 槽的原厂参数（ramdisk_addr/cmdline 与槽无关，两个槽通用）
-fastboot flash vendor_boot_b work/vendor_boot_twrp.img
-fastboot --set-active=b
-fastboot reboot recovery              # 或 fastboot reboot 后按组合键
-```
-
-> 如果切槽后系统/GSI 起不来（另一槽可能是旧系统），进 fastboot 切回：`fastboot --set-active=a`。
+**不要切 b 槽**（b 槽 system/boot 都是空的，切过去必掉 FDL）。
+直接刷 a 槽，失败就用原厂 `vendor_boot_a.img` 刷回。
 
 ## 进 TWRP 后验证
 
@@ -65,7 +81,6 @@ fastboot reboot recovery              # 或 fastboot reboot 后按组合键
 ## 回滚
 
 ```bash
-fastboot --set-active=a                     # 回到原槽
-fastboot flash vendor_boot_b vendor_boot_b.img   # 把原厂 vendor_boot 刷回去
+fastboot flash vendor_boot_a vendor_boot_a.img
 fastboot reboot
 ```

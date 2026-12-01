@@ -16,7 +16,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lz4block import decompress_legacy_frame  # noqa: E402
+from lz4block import compress_legacy_frame, decompress_legacy_frame  # noqa: E402
 
 VNDR_MAGIC = b"VNDRBOOT"
 
@@ -63,6 +63,7 @@ def parse_stock(path):
     info["dtb"] = d[info["dtb_off"]:info["dtb_off"] + info["dtb_size"]]
     info["table"] = bytearray(d[info["table_off"]:info["table_off"] + info["table_size"]])
     info["bootconfig"] = d[info["bootconfig_off"]:info["bootconfig_off"] + info["bootconfig_size"]]
+    info["partition_size"] = len(d)
     return info, d
 
 
@@ -107,7 +108,13 @@ def _table_for(info, rd_size):
 def _build(info, dtb, ramdisk_cpio, out_path):
     p = info["page_size"]
     raw = open(ramdisk_cpio, "rb").read() if isinstance(ramdisk_cpio, str) else ramdisk_cpio
-    rd = lz4_store(raw)
+    # accept cpio, gzip, or LZ4 legacy frame as ramdisk input
+    if raw[:4] == b"\x02\x21\x4c\x18":
+        raw = decompress_legacy_frame(raw)
+    elif raw[:2] == b"\x1f\x8b":
+        import gzip
+        raw = gzip.decompress(raw)
+    rd = compress_legacy_frame(raw)
     table = _table_for(info, len(rd))
 
     hdr = bytearray(align(info["header_size"], p))
@@ -137,6 +144,10 @@ def _build(info, dtb, ramdisk_cpio, out_path):
         f.write(b"\x00" * (align(len(dtb), p) - len(dtb)))
         f.write(table)
         f.write(b"\x00" * (align(len(table), p) - len(table)))
+        target = info.get("partition_size") or 0
+        cur = f.tell()
+        if target and cur < target:
+            f.write(b"\x00" * (target - cur))
     return len(rd), len(dtb)
 
 

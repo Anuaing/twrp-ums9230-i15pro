@@ -74,6 +74,21 @@ python3 "$HERE/scripts/verify_vendor_boot.py" \
   --dtb "$DEVPATH/prebuilt/dtb.img" \
   --candidate "$OUT"
 
+# 额外产物：原厂 vendor ramdisk 原样重打包（同样的 header/dtb/压缩/padding）。
+# 用来先验证“我们打的 vendor_boot 格式能不能被这台机的 bootloader 接受”，
+# 和 TWRP 本身无关；这一步能过，TWRP 版起不来就只可能是 ramdisk 内容问题。
+STOCK_REPACK="$HERE/work/vendor_boot_stock_repack.img"
+python3 "$HERE/tools/repack_vendor_boot.py" \
+  --template "$DEVPATH/prebuilt/vendor_boot_template.json" \
+  --dtb "$DEVPATH/prebuilt/dtb.img" \
+  --ramdisk "$DEVPATH/prebuilt/vendor_ramdisk.lz4" \
+  --out "$STOCK_REPACK"
+
+python3 "$HERE/scripts/verify_vendor_boot.py" \
+  --template "$DEVPATH/prebuilt/vendor_boot_template.json" \
+  --dtb "$DEVPATH/prebuilt/dtb.img" \
+  --candidate "$STOCK_REPACK"
+
 echo
 echo "==> done: $OUT"
 echo "    fastboot flash vendor_boot_a \"$OUT\""
