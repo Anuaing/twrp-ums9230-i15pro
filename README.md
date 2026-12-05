@@ -1,7 +1,8 @@
 # TWRP for Unisoc T616 / UMS9230（Freeme 5G i15Pro / ums9230_1h10）
 
 由DeepSeek构建
-当前仍在测试阶段
+
+目前不可用
 
 本目录是给这台机（`5G/Freeme/i15Pro`，board `ums9230_1h10`，A13，A/B + dynamic partitions）
 构建 TWRP 的工作区。当前进度、结论、需要你补的资料都在下面。
